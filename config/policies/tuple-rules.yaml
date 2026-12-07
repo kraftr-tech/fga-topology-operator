@@ -1,0 +1,67 @@
+# Example business rules for bootstrap tuples. Not part of the default
+# install: apply it with `kubectl apply -f config/policies/tuple-rules.yaml`
+# (Kubernetes 1.30 or later).
+#
+# An FGATupleSet is admitted only when every user of type `user` is a
+# lowercase email address in one of the allowed domains. The domains are a
+# comma-separated list in the ConfigMap below. `user:*` is refused too, since
+# it is not an email address.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: fga-tuple-rules
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+    - apiGroups: ["openfga.kraftr.io"]
+      apiVersions: ["v1alpha1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["fgatuplesets"]
+  variables:
+  - name: domains
+    expression: >-
+      has(params.data) && 'allowedDomains' in params.data
+        ? params.data.allowedDomains.split(',').map(d, d.trim()).filter(d, d != '')
+        : []
+  - name: users
+    expression: >-
+      has(object.spec.tuples)
+        ? object.spec.tuples.map(t, t.user).filter(u, u.startsWith('user:'))
+        : []
+  validations:
+  - expression: variables.users.all(u, u == u.lowerAscii())
+    messageExpression: >-
+      'user identifiers must be lowercase: ' +
+      variables.users.filter(u, u != u.lowerAscii()).join(', ')
+    reason: Invalid
+  - expression: >-
+      variables.users.all(u, variables.domains.exists(d, u.endsWith('@' + d)))
+    messageExpression: >-
+      'users must belong to one of the allowed domains (' +
+      variables.domains.join(', ') + '): ' +
+      variables.users.filter(u, !variables.domains.exists(d, u.endsWith('@' + d))).join(', ')
+    reason: Invalid
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: fga-tuple-rules
+spec:
+  policyName: fga-tuple-rules
+  validationActions: ["Deny"]
+  paramRef:
+    name: fga-tuple-rules
+    namespace: fga-topology-operator-system
+    parameterNotFoundAction: Deny
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fga-tuple-rules
+  namespace: fga-topology-operator-system
+data:
+  allowedDomains: example.com, example.org

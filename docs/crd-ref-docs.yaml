@@ -1,0 +1,9 @@
+# Configuration of crd-ref-docs (https://github.com/elastic/crd-ref-docs).
+# `task api-docs` renders api/v1alpha1 into docs/api-reference.md.
+processor:
+  ignoreTypes:
+    - "(FGAServer|FGAStore|FGAModel|FGATupleSet)List$"
+  ignoreFields:
+    - "TypeMeta$"
+render:
+  kubernetesVersion: "1.30"

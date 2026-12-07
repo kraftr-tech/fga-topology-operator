@@ -1,0 +1,1232 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+    control-plane: controller-manager
+  name: fga-topology-operator-system
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: fgamodels.openfga.kraftr.io
+spec:
+  group: openfga.kraftr.io
+  names:
+    categories:
+    - openfga
+    kind: FGAModel
+    listKind: FGAModelList
+    plural: fgamodels
+    shortNames:
+    - fgamodel
+    singular: fgamodel
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.storeId
+      name: Store ID
+      type: string
+    - jsonPath: .status.modelId
+      name: Model ID
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      priority: 1
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: FGAModel is one immutable authorization model version of a store.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec defines the desired state of FGAModel
+            properties:
+              dsl:
+                description: dsl is the model in the OpenFGA DSL.
+                maxLength: 262144
+                type: string
+              json:
+                description: |-
+                  json is the model in the OpenFGA JSON format
+                  (schema_version, type_definitions, conditions).
+                maxLength: 262144
+                type: string
+              publishConnection:
+                description: publishConnection publishes FGA_API_URL, FGA_STORE_ID
+                  and FGA_MODEL_ID.
+                properties:
+                  configMap:
+                    description: |-
+                      configMap, when set, is a ConfigMap kept up to date with the connection
+                      details (FGA_API_URL, FGA_STORE_ID, and FGA_MODEL_ID for a model). It is
+                      deleted with the object that publishes it.
+                    properties:
+                      name:
+                        description: |-
+                          name of the ConfigMap, created in the namespace of the object. The
+                          operator refuses to write a ConfigMap it does not own.
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+                        type: string
+                    required:
+                    - name
+                    type: object
+                type: object
+              storeRef:
+                description: storeRef names an FGAStore in the same namespace.
+                properties:
+                  name:
+                    description: name of the referenced object.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
+            required:
+            - storeRef
+            type: object
+            x-kubernetes-validations:
+            - message: 'spec is immutable: create a new FGAModel for a new model version'
+              rule: self == oldSelf
+            - message: exactly one of dsl or json must be set
+              rule: '[has(self.dsl), has(self.json)].filter(x, x).size() == 1'
+          status:
+            description: status defines the observed state of FGAModel
+            properties:
+              conditions:
+                description: 'conditions: Ready, Reconciling, Stalled and ServerReachable.'
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              modelHash:
+                description: modelHash is the sha256 of the compiled model.
+                type: string
+              modelId:
+                description: modelId is the published authorization model ID.
+                type: string
+              observedGeneration:
+                description: observedGeneration is the generation of the last completed
+                  pass.
+                format: int64
+                type: integer
+              storeId:
+                description: storeId is the store the model was published to.
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: fgaservers.openfga.kraftr.io
+spec:
+  group: openfga.kraftr.io
+  names:
+    categories:
+    - openfga
+    kind: FGAServer
+    listKind: FGAServerList
+    plural: fgaservers
+    shortNames:
+    - fgasrv
+    singular: fgaserver
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.endpoint
+      name: Endpoint
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: FGAServer is a connection to an existing OpenFGA server (v1.10.0
+          or later).
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec defines the desired state of FGAServer
+            properties:
+              auth:
+                description: auth is the authentication method. Exactly one method
+                  must be set.
+                properties:
+                  clientCredentials:
+                    description: clientCredentials authenticates with the OIDC client-credentials
+                      flow.
+                    properties:
+                      audience:
+                        description: audience sent as the `audience` parameter of
+                          the token request.
+                        type: string
+                      clientId:
+                        description: clientId of the operator's OIDC client.
+                        minLength: 1
+                        type: string
+                      clientSecretRef:
+                        description: clientSecretRef selects the client secret in
+                          a Secret of the same namespace.
+                        properties:
+                          key:
+                            description: key in the Secret's data.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                          name:
+                            description: name of the Secret, in the same namespace
+                              as the referencing object.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                        required:
+                        - key
+                        - name
+                        type: object
+                      scopes:
+                        description: scopes requested with the token.
+                        items:
+                          type: string
+                        type: array
+                      tokenIssuer:
+                        description: |-
+                          tokenIssuer is the token issuer. When it is a URL with a path, it is used
+                          as the token URL; otherwise `/oauth/token` is appended (for example
+                          `https://issuer.example.com` gives `https://issuer.example.com/oauth/token`).
+                          A value without a scheme is treated as `https://`.
+                        minLength: 1
+                        type: string
+                    required:
+                    - clientId
+                    - clientSecretRef
+                    - tokenIssuer
+                    type: object
+                  none:
+                    description: none disables authentication.
+                    type: object
+                  presharedKey:
+                    description: presharedKey authenticates with a preshared key.
+                    properties:
+                      secretRef:
+                        description: secretRef selects the key in a Secret of the
+                          same namespace.
+                        properties:
+                          key:
+                            description: key in the Secret's data.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                          name:
+                            description: name of the Secret, in the same namespace
+                              as the referencing object.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                        required:
+                        - key
+                        - name
+                        type: object
+                    required:
+                    - secretRef
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: exactly one of none, presharedKey or clientCredentials
+                    must be set
+                  rule: '[has(self.none), has(self.presharedKey), has(self.clientCredentials)].filter(x,
+                    x).size() == 1'
+              clientEndpoint:
+                description: |-
+                  clientEndpoint is the URL published to consumers as FGA_API_URL.
+                  Defaults to endpoint.
+                maxLength: 2048
+                pattern: ^https?://\S+$
+                type: string
+              endpoint:
+                description: endpoint is the URL the operator uses to reach the OpenFGA
+                  HTTP API.
+                maxLength: 2048
+                pattern: ^https?://\S+$
+                type: string
+              tls:
+                description: tls configures the CA trusted for the server and the
+                  token issuer.
+                properties:
+                  caSecretRef:
+                    description: |-
+                      caSecretRef selects a PEM bundle of CAs.
+                      when set, only these CAs are trusted for the server and the token issuer.
+                      When unset, the system roots are used.
+                    properties:
+                      key:
+                        description: key in the Secret's data.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      name:
+                        description: name of the Secret, in the same namespace as
+                          the referencing object.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                    required:
+                    - key
+                    - name
+                    type: object
+                type: object
+            required:
+            - auth
+            - endpoint
+            type: object
+          status:
+            description: status defines the observed state of FGAServer
+            properties:
+              conditions:
+                description: 'conditions: Ready, Reconciling, Stalled and ServerReachable.'
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: observedGeneration is the generation of the last completed
+                  pass.
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: fgastores.openfga.kraftr.io
+spec:
+  group: openfga.kraftr.io
+  names:
+    categories:
+    - openfga
+    kind: FGAStore
+    listKind: FGAStoreList
+    plural: fgastores
+    shortNames:
+    - fgastore
+    singular: fgastore
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.storeId
+      name: Store ID
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: FGAStore owns one OpenFGA store.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec defines the desired state of FGAStore
+            properties:
+              name:
+                description: |-
+                  name of the store on the server, 3 to 64 characters as OpenFGA
+                  requires. Immutable.
+                maxLength: 64
+                minLength: 3
+                pattern: ^[a-zA-Z0-9\s.\-/^_&@]{3,64}$
+                type: string
+                x-kubernetes-validations:
+                - message: name is immutable
+                  rule: self == oldSelf
+              publishConnection:
+                description: publishConnection publishes FGA_API_URL and FGA_STORE_ID.
+                properties:
+                  configMap:
+                    description: |-
+                      configMap, when set, is a ConfigMap kept up to date with the connection
+                      details (FGA_API_URL, FGA_STORE_ID, and FGA_MODEL_ID for a model). It is
+                      deleted with the object that publishes it.
+                    properties:
+                      name:
+                        description: |-
+                          name of the ConfigMap, created in the namespace of the object. The
+                          operator refuses to write a ConfigMap it does not own.
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+                        type: string
+                    required:
+                    - name
+                    type: object
+                type: object
+              serverRef:
+                description: serverRef names an FGAServer in the same namespace. Immutable.
+                properties:
+                  name:
+                    description: name of the referenced object.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: serverRef is immutable
+                  rule: self == oldSelf
+              storeId:
+                description: |-
+                  storeId pins the store ID. Leave it empty on the first install: the
+                  operator creates the store and reports the ID to copy here in the
+                  StoreIdNotPinned condition. Once set it cannot change.
+                pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+                type: string
+            required:
+            - name
+            - serverRef
+            type: object
+            x-kubernetes-validations:
+            - message: storeId can be set once and then neither changed nor removed
+              rule: '!has(oldSelf.storeId) || (has(self.storeId) && self.storeId ==
+                oldSelf.storeId)'
+          status:
+            description: status defines the observed state of FGAStore
+            properties:
+              conditions:
+                description: 'conditions: Ready, Reconciling, Stalled, ServerReachable
+                  and StoreIdNotPinned.'
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: observedGeneration is the generation of the last completed
+                  pass.
+                format: int64
+                type: integer
+              storeId:
+                description: storeId is the ID of the store on the server.
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: fgatuplesets.openfga.kraftr.io
+spec:
+  group: openfga.kraftr.io
+  names:
+    categories:
+    - openfga
+    kind: FGATupleSet
+    listKind: FGATupleSetList
+    plural: fgatuplesets
+    shortNames:
+    - fgatuples
+    singular: fgatupleset
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.modelRef.name
+      name: Model
+      type: string
+    - jsonPath: .status.appliedCount
+      name: Applied
+      type: integer
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      priority: 1
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: FGATupleSet declares up to 50 bootstrap tuples written against
+          one model version.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec defines the desired state of FGATupleSet
+            properties:
+              modelRef:
+                description: |-
+                  modelRef names an FGAModel in the same namespace. The tuples are
+                  written to its store and validated against its model.
+                properties:
+                  name:
+                    description: name of the referenced object.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
+              tuples:
+                description: |-
+                  tuples to keep on the server. Removing a tuple from this list deletes
+                  it from the server, unless another FGATupleSet of the store declares it.
+                items:
+                  description: TupleKey is one relationship tuple without a condition.
+                  properties:
+                    object:
+                      description: object is `type:id`.
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[^\s:#@]+:[^\s#@]+$
+                      type: string
+                    relation:
+                      description: relation is a relation name of the object's type.
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[^\s:#@]+$
+                      type: string
+                    user:
+                      description: user is `type:id`, `type:*` or `type:id#relation`.
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[^\s:#@]+:(\*|[^\s#]+(#[^\s:#@]+)?)$
+                      type: string
+                  required:
+                  - object
+                  - relation
+                  - user
+                  type: object
+                maxItems: 50
+                type: array
+                x-kubernetes-list-map-keys:
+                - user
+                - relation
+                - object
+                x-kubernetes-list-type: map
+            required:
+            - modelRef
+            type: object
+          status:
+            description: status defines the observed state of FGATupleSet
+            properties:
+              applied:
+                description: applied is the list of declared tuples at the last successful
+                  Write.
+                items:
+                  description: TupleKey is one relationship tuple without a condition.
+                  properties:
+                    object:
+                      description: object is `type:id`.
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[^\s:#@]+:[^\s#@]+$
+                      type: string
+                    relation:
+                      description: relation is a relation name of the object's type.
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[^\s:#@]+$
+                      type: string
+                    user:
+                      description: user is `type:id`, `type:*` or `type:id#relation`.
+                      maxLength: 512
+                      minLength: 1
+                      pattern: ^[^\s:#@]+:(\*|[^\s#]+(#[^\s:#@]+)?)$
+                      type: string
+                  required:
+                  - object
+                  - relation
+                  - user
+                  type: object
+                maxItems: 50
+                type: array
+                x-kubernetes-list-type: atomic
+              appliedCount:
+                description: appliedCount is len(applied).
+                format: int32
+                type: integer
+              conditions:
+                description: 'conditions: Ready, Reconciling, Stalled and ServerReachable.'
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              modelId:
+                description: modelId the tuples were validated against.
+                type: string
+              observedGeneration:
+                description: observedGeneration is the generation of the last completed
+                  pass.
+                format: int64
+                type: integer
+              storeId:
+                description: storeId the tuples were written to.
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+  name: fga-topology-operator-controller-manager
+  namespace: fga-topology-operator-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+  name: fga-topology-operator-leader-election-role
+  namespace: fga-topology-operator-system
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: fga-topology-operator-manager-role
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - openfga.kraftr.io
+  resources:
+  - fgamodels
+  - fgaservers
+  - fgastores
+  - fgatuplesets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - openfga.kraftr.io
+  resources:
+  - fgamodels/finalizers
+  - fgaservers/finalizers
+  - fgastores/finalizers
+  - fgatuplesets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - openfga.kraftr.io
+  resources:
+  - fgamodels/status
+  - fgaservers/status
+  - fgastores/status
+  - fgatuplesets/status
+  verbs:
+  - get
+  - patch
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: fga-topology-operator-metrics-auth-role
+rules:
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - authorization.k8s.io
+  resources:
+  - subjectaccessreviews
+  verbs:
+  - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: fga-topology-operator-metrics-reader
+rules:
+- nonResourceURLs:
+  - /metrics
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+    rbac.authorization.k8s.io/aggregate-to-edit: "true"
+  name: fga-topology-operator-openfga-edit
+rules:
+- apiGroups:
+  - openfga.kraftr.io
+  resources:
+  - fgaservers
+  - fgastores
+  - fgamodels
+  - fgatuplesets
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+  - deletecollection
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+    rbac.authorization.k8s.io/aggregate-to-view: "true"
+  name: fga-topology-operator-openfga-view
+rules:
+- apiGroups:
+  - openfga.kraftr.io
+  resources:
+  - fgaservers
+  - fgastores
+  - fgamodels
+  - fgatuplesets
+  verbs:
+  - get
+  - list
+  - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+  name: fga-topology-operator-leader-election-rolebinding
+  namespace: fga-topology-operator-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: fga-topology-operator-leader-election-role
+subjects:
+- kind: ServiceAccount
+  name: fga-topology-operator-controller-manager
+  namespace: fga-topology-operator-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+  name: fga-topology-operator-manager-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: fga-topology-operator-manager-role
+subjects:
+- kind: ServiceAccount
+  name: fga-topology-operator-controller-manager
+  namespace: fga-topology-operator-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: fga-topology-operator-metrics-auth-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: fga-topology-operator-metrics-auth-role
+subjects:
+- kind: ServiceAccount
+  name: fga-topology-operator-controller-manager
+  namespace: fga-topology-operator-system
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+    control-plane: controller-manager
+  name: fga-topology-operator-controller-manager-metrics-service
+  namespace: fga-topology-operator-system
+spec:
+  ports:
+  - name: https
+    port: 8443
+    protocol: TCP
+    targetPort: 8443
+  selector:
+    app.kubernetes.io/name: fga-topology-operator
+    control-plane: controller-manager
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: fga-topology-operator
+    control-plane: controller-manager
+  name: fga-topology-operator-controller-manager
+  namespace: fga-topology-operator-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fga-topology-operator
+      control-plane: controller-manager
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/default-container: manager
+      labels:
+        app.kubernetes.io/name: fga-topology-operator
+        control-plane: controller-manager
+    spec:
+      containers:
+      - args:
+        - --metrics-bind-address=:8443
+        - --leader-elect
+        - --health-probe-bind-address=:8081
+        - --resync-interval=5m
+        command:
+        - /manager
+        image: ghcr.io/kraftr-tech/fga-topology-operator:latest
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8081
+          initialDelaySeconds: 15
+          periodSeconds: 20
+        name: manager
+        ports:
+        - containerPort: 8081
+          name: health
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8081
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 500m
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts: []
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: fga-topology-operator-controller-manager
+      terminationGracePeriodSeconds: 10
+      volumes: []

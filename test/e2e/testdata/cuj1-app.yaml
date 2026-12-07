@@ -1,0 +1,24 @@
+# CUJ 1, unit "shop-app": a backend that reads the store and model IDs from
+# the ConfigMap published by FGAModel shop-v1, and prints them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-app
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shop-app
+  template:
+    metadata:
+      labels:
+        app: shop-app
+    spec:
+      containers:
+      - name: app
+        image: busybox:1.37
+        command: ["sh", "-c", "env | grep '^FGA_' | sort; sleep 3600"]
+        envFrom:
+        - configMapRef:
+            name: shop-fga-v1

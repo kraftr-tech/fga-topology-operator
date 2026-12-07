@@ -1,0 +1,7 @@
+## Append samples of your project ##
+resources:
+- openfga_v1alpha1_fgaserver.yaml
+- openfga_v1alpha1_fgastore.yaml
+- openfga_v1alpha1_fgamodel.yaml
+- openfga_v1alpha1_fgatupleset.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples

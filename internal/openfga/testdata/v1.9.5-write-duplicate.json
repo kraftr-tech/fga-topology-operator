@@ -1,0 +1,1 @@
+{"code":"write_failed_due_to_invalid_input","message":"cannot write a tuple which already exists: user: 'user:anne', relation: 'viewer', object: 'doc:1': tuple to be written already existed or the tuple to be deleted did not exist"}

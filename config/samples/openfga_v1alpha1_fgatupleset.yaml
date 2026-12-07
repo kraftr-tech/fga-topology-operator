@@ -1,0 +1,20 @@
+# Bootstrap tuples written against shop-v1. Removing a tuple from this list
+# deletes it from OpenFGA; tuples written by the application are never
+# touched.
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGATupleSet
+metadata:
+  labels:
+    app.kubernetes.io/name: fga-topology-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: shop-admins
+spec:
+  modelRef:
+    name: shop-v1
+  tuples:
+  - user: user:alice@example.com
+    relation: admin
+    object: api:shop
+  - user: group:platform#member
+    relation: admin
+    object: api:shop

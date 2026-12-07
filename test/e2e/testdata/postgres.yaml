@@ -1,0 +1,46 @@
+# Postgres datastore for the e2e OpenFGA server. A plain Deployment with the
+# official image: the chart's bundled Bitnami subchart relies on images that
+# are no longer published under docker.io/bitnami.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: openfga
+spec:
+  selector:
+    app: postgres
+  ports:
+  - port: 5432
+    targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: openfga
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17-alpine
+        env:
+        - name: POSTGRES_USER
+          value: openfga
+        - name: POSTGRES_PASSWORD
+          value: openfga
+        - name: POSTGRES_DB
+          value: openfga
+        ports:
+        - containerPort: 5432
+        readinessProbe:
+          exec:
+            command: ["pg_isready", "-U", "openfga", "-d", "openfga"]
+          periodSeconds: 2

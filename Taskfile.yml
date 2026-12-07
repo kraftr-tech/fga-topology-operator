@@ -1,0 +1,246 @@
+# Build, test and release tasks for the FGA Topology Operator.
+#
+# Tool versions are pinned in mise.toml. Run `mise install` once, then either
+# activate mise in your shell or prefix commands with `mise exec --`, for
+# example `mise exec -- task test`. `task --list` shows every task.
+version: "3"
+
+vars:
+  IMG: '{{.IMG | default "ghcr.io/kraftr-tech/fga-topology-operator:latest"}}'
+  CONTAINER_TOOL: '{{.CONTAINER_TOOL | default "docker"}}'
+  LOCALBIN: "{{.ROOT_DIR}}/bin"
+  YEAR:
+    sh: date +%Y
+  # Kubernetes version of the envtest binaries, derived from k8s.io/api in go.mod (v0.37.x -> 1.37).
+  ENVTEST_K8S_VERSION:
+    sh: go list -m -f '{{"{{"}}.Version{{"}}"}}' k8s.io/api | sed -E 's/^v?[0-9]+\.([0-9]+).*/1.\1/'
+  KIND_CLUSTER: '{{.KIND_CLUSTER | default "fga-topology-operator"}}'
+  KIND_NODE_IMAGE: '{{.KIND_NODE_IMAGE | default "kindest/node:v1.30.13"}}'
+  OPENFGA_CHART_VERSION: '{{.OPENFGA_CHART_VERSION | default "0.2.43"}}'
+  OPENFGA_NAMESPACE: openfga
+  OPERATOR_NAMESPACE: fga-topology-operator-system
+  COVERAGE_MIN: "85"
+  COVERAGE_PACKAGES: internal/model internal/tuples internal/status internal/publish
+  GOLANGCI_LINT: "{{.LOCALBIN}}/golangci-lint-custom"
+
+env:
+  GOBIN: "{{.LOCALBIN}}"
+
+tasks:
+  default:
+    cmds:
+      - task: build
+
+  # ---------------------------------------------------------------- Development
+  manifests:
+    desc: Generate the CRDs and the operator ClusterRole.
+    cmds:
+      - controller-gen rbac:roleName=manager-role crd paths="./..." output:crd:artifacts:config=config/crd/bases
+
+  generate:
+    desc: Generate DeepCopy methods.
+    cmds:
+      - controller-gen object:headerFile="hack/boilerplate.go.txt",year={{.YEAR}} paths="./..."
+
+  fmt:
+    desc: Run go fmt.
+    cmds:
+      - go fmt ./...
+
+  vet:
+    desc: Run go vet.
+    cmds:
+      - go vet ./...
+
+  setup-envtest:
+    desc: Download the envtest binaries (kube-apiserver, etcd) into bin/.
+    cmds:
+      - setup-envtest use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{.LOCALBIN}}" -p path
+
+  test:
+    desc: Run unit and envtest tests and write cover.out.
+    deps: [manifests, generate]
+    cmds:
+      - task: fmt
+      - task: vet
+      - |
+        export KUBEBUILDER_ASSETS="$(setup-envtest use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{.LOCALBIN}}" -p path)"
+        go test $(go list ./... | grep -v /test/e2e) -coverprofile cover.out {{.CLI_ARGS}}
+
+  coverage:
+    desc: Run the tests, then fail when a domain package is below 85% statement coverage.
+    cmds:
+      - task: test
+      - hack/check-coverage.sh cover.out {{.COVERAGE_MIN}} {{.COVERAGE_PACKAGES}}
+
+  golangci-lint:
+    desc: Build golangci-lint with the module plugins of .custom-gcl.yml into bin/.
+    status:
+      - test -x "{{.GOLANGCI_LINT}}"
+    cmds:
+      - mkdir -p "{{.LOCALBIN}}"
+      - golangci-lint custom --destination "{{.LOCALBIN}}" --name golangci-lint-custom
+
+  lint:
+    desc: Run golangci-lint (with the depguard and logcheck rules).
+    deps: [golangci-lint]
+    cmds:
+      - '"{{.GOLANGCI_LINT}}" run {{.CLI_ARGS}}'
+
+  lint-fix:
+    desc: Run golangci-lint and apply fixes.
+    deps: [golangci-lint]
+    cmds:
+      - '"{{.GOLANGCI_LINT}}" run --fix'
+
+  lint-config:
+    desc: Verify the golangci-lint configuration.
+    deps: [golangci-lint]
+    cmds:
+      - '"{{.GOLANGCI_LINT}}" config verify'
+
+  api-docs:
+    desc: Generate docs/api-reference.md from api/v1alpha1.
+    cmds:
+      - crd-ref-docs --source-path=./api/v1alpha1 --config=docs/crd-ref-docs.yaml --renderer=markdown --output-path=docs/api-reference.md
+
+  # ---------------------------------------------------------------------- Build
+  build:
+    desc: Build the manager binary into bin/manager.
+    deps: [manifests, generate]
+    cmds:
+      - task: fmt
+      - task: vet
+      - go build -o bin/manager cmd/main.go
+
+  run:
+    desc: Run the operator from your host against the current kubeconfig.
+    deps: [manifests, generate]
+    cmds:
+      - go run ./cmd/main.go {{.CLI_ARGS}}
+
+  docker-build:
+    desc: Build the operator image (IMG=...).
+    cmds:
+      - '{{.CONTAINER_TOOL}} build -t {{.IMG}} .'
+
+  docker-push:
+    desc: Push the operator image (IMG=...).
+    cmds:
+      - '{{.CONTAINER_TOOL}} push {{.IMG}}'
+
+  build-installer:
+    desc: Generate dist/install.yaml (CRDs, RBAC, Deployment) for IMG.
+    deps: [manifests, generate]
+    cmds:
+      - mkdir -p dist
+      - cd config/manager && kustomize edit set image controller={{.IMG}}
+      - kustomize build config/default > dist/install.yaml
+
+  helm-chart:
+    desc: Regenerate the Helm chart in dist/chart from dist/install.yaml.
+    cmds:
+      - task: build-installer
+      # A non-default spelling of the manifests path stops the plugin from
+      # running `make build-installer` itself (this project has no Makefile).
+      - kubebuilder edit --plugins=helm/v2-alpha --manifests ./dist/install.yaml
+
+  helm-lint:
+    desc: Lint the Helm chart.
+    cmds:
+      - helm lint dist/chart
+
+  # ----------------------------------------------------------------- Deployment
+  install:
+    desc: Install the CRDs into the cluster of the current kubeconfig.
+    deps: [manifests]
+    cmds:
+      - kustomize build config/crd | kubectl apply --server-side -f -
+
+  uninstall:
+    desc: Remove the CRDs (and every custom resource) from the cluster.
+    cmds:
+      - kustomize build config/crd | kubectl delete --ignore-not-found -f -
+
+  deploy:
+    desc: Deploy the operator (IMG=...) with kustomize.
+    deps: [manifests]
+    cmds:
+      - cd config/manager && kustomize edit set image controller={{.IMG}}
+      - kustomize build config/default | kubectl apply --server-side -f -
+
+  undeploy:
+    desc: Remove the operator deployed with `task deploy`.
+    cmds:
+      - kustomize build config/default | kubectl delete --ignore-not-found -f -
+
+  # ----------------------------------------------------------------- kind / e2e
+  kind:create:
+    desc: Create the kind cluster (Kubernetes 1.30 by default, KIND_NODE_IMAGE to change).
+    status:
+      - kind get clusters | grep -qx "{{.KIND_CLUSTER}}"
+    cmds:
+      - kind create cluster --name {{.KIND_CLUSTER}} --image {{.KIND_NODE_IMAGE}} --wait 120s
+
+  kind:delete:
+    desc: Delete the kind cluster.
+    cmds:
+      - kind delete cluster --name {{.KIND_CLUSTER}}
+
+  kind:openfga:
+    desc: Install OpenFGA v1.10.0 with Postgres and a preshared key into the kind cluster.
+    cmds:
+      - kubectl create namespace {{.OPENFGA_NAMESPACE}} --dry-run=client -o yaml | kubectl apply -f -
+      - kubectl apply -f test/e2e/testdata/postgres.yaml
+      - kubectl -n {{.OPENFGA_NAMESPACE}} rollout status deployment/postgres --timeout 5m
+      - helm repo add openfga https://openfga.github.io/helm-charts --force-update >/dev/null
+      - >-
+        helm upgrade --install openfga openfga/openfga
+        --version {{.OPENFGA_CHART_VERSION}}
+        --namespace {{.OPENFGA_NAMESPACE}}
+        -f test/e2e/testdata/openfga-values.yaml --wait --timeout 10m
+
+  kind:deploy:
+    desc: Build the operator image, load it into kind and install it with the Helm chart.
+    vars:
+      KIND_IMG: example.com/fga-topology-operator:e2e
+    cmds:
+      - task: docker-build
+        vars: {IMG: "{{.KIND_IMG}}"}
+      - kind load docker-image {{.KIND_IMG}} --name {{.KIND_CLUSTER}}
+      - >-
+        helm upgrade --install fga-topology-operator dist/chart
+        --namespace {{.OPERATOR_NAMESPACE}} --create-namespace
+        --set manager.image.repository=example.com/fga-topology-operator
+        --set manager.image.tag=e2e
+        --set manager.image.pullPolicy=IfNotPresent
+        --wait --timeout 5m
+      # The tag does not change between builds: restart so that a rebuilt
+      # image is used.
+      - kubectl -n {{.OPERATOR_NAMESPACE}} rollout restart deployment/fga-topology-operator-controller-manager
+      - kubectl -n {{.OPERATOR_NAMESPACE}} rollout status deployment/fga-topology-operator-controller-manager --timeout 5m
+
+  test-e2e:
+    desc: Run the e2e suite on kind (creates the cluster, OpenFGA and the operator; KEEP_CLUSTER=true keeps it).
+    cmds:
+      - task: kind:create
+      - defer: '{{if ne .KEEP_CLUSTER "true"}}kind delete cluster --name {{.KIND_CLUSTER}}{{end}}'
+      - task: kind:openfga
+      - task: kind:deploy
+      - KIND_CLUSTER={{.KIND_CLUSTER}} go test -tags=e2e ./test/e2e/ -v -ginkgo.v -timeout 30m
+
+  # ------------------------------------------------------------------ CI checks
+  check-clean:
+    desc: Regenerate everything generated and fail if the tree changed.
+    cmds:
+      - task: manifests
+      - task: generate
+      - task: api-docs
+      - task: helm-chart
+      - |
+        if [ -n "$(git status --porcelain)" ]; then
+          git status --short
+          git --no-pager diff
+          echo "Generated files are out of date: run 'task check-clean' and commit the result." >&2
+          exit 1
+        fi

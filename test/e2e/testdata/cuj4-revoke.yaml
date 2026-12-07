@@ -1,0 +1,13 @@
+# CUJ 4: alice is no longer a bootstrap administrator.
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGATupleSet
+metadata:
+  name: shop-admins
+  namespace: shop
+spec:
+  modelRef:
+    name: shop-v2
+  tuples:
+  - user: user:bob@example.com
+    relation: admin
+    object: api:shop

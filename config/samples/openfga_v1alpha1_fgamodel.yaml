@@ -1,0 +1,30 @@
+# Version 1 of the shop model. An FGAModel is immutable: publish a new
+# version as a new object (shop-v2, ConfigMap shop-fga-v2).
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAModel
+metadata:
+  labels:
+    app.kubernetes.io/name: fga-topology-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: shop-v1
+spec:
+  storeRef:
+    name: shop
+  publishConnection:
+    configMap:
+      name: shop-fga-v1
+  dsl: |
+    model
+      schema 1.1
+
+    type user
+
+    type group
+      relations
+        define member: [user]
+
+    type api
+      relations
+        define admin: [user, group#member]
+        define validator: [user, group#member] or admin
+        define viewer: [user, user:*] or validator

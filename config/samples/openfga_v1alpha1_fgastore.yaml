@@ -1,0 +1,18 @@
+# The store "shop". On the first sync the operator creates it and reports its
+# ID in the StoreIdNotPinned condition; copy that ID into spec.storeId and
+# commit it, so a rebuilt cluster adopts the same store.
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAStore
+metadata:
+  labels:
+    app.kubernetes.io/name: fga-topology-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: shop
+spec:
+  serverRef:
+    name: openfga
+  name: shop
+  # storeId: 01HV...
+  publishConnection:
+    configMap:
+      name: shop-fga

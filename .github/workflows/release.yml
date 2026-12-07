@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/kraftr-tech/fga-topology-operator
+  CHART_REPO: oci://ghcr.io/kraftr-tech/charts
+
+jobs:
+  release:
+    permissions:
+      contents: write # attach dist/install.yaml to the GitHub release
+      packages: write # push the image and the chart to ghcr.io
+    name: Publish image, install.yaml and chart
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools (mise.toml)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+
+      - name: Compute the version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to ghcr.io
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "${GH_TOKEN}" | docker login ghcr.io -u "${ACTOR}" --password-stdin
+          echo "${GH_TOKEN}" | helm registry login ghcr.io -u "${ACTOR}" --password-stdin
+
+      - name: Build and push the image
+        env:
+          IMG: ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
+        run: task docker-build docker-push IMG="${IMG}"
+
+      - name: Generate install.yaml and the Helm chart
+        env:
+          IMG: ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
+        run: task helm-chart IMG="${IMG}"
+
+      - name: Package and push the chart
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          helm package dist/chart --version "${VERSION}" --app-version "${TAG}" --destination dist
+          helm push "dist/fga-topology-operator-${VERSION}.tgz" "${CHART_REPO}"
+
+      - name: Create the GitHub release with install.yaml
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release create "${TAG}" dist/install.yaml --repo "${GITHUB_REPOSITORY}" --title "${TAG}" --generate-notes

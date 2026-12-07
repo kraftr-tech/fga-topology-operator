@@ -1,0 +1,18 @@
+# OpenFGA for the e2e suite: the oldest supported version (v1.10.0), a
+# Postgres datastore (test/e2e/testdata/postgres.yaml) and a preshared key.
+replicaCount: 1
+image:
+  tag: v1.10.0
+  pullPolicy: IfNotPresent
+datastore:
+  engine: postgres
+  # Migrations run in an init container: the chart's migration Job and
+  # `helm --wait` would wait for each other.
+  migrationType: initContainer
+  uri: postgres://openfga:openfga@postgres.openfga.svc.cluster.local:5432/openfga?sslmode=disable
+authn:
+  method: preshared
+  preshared:
+    keys: ["e2e-preshared-key"]
+playground:
+  enabled: false

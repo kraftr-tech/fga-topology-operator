@@ -1,0 +1,78 @@
+# CUJ 1, unit "shop-authz": the server, the store, model v1 and the
+# bootstrap tuples. Namespace "shop" is created by the test.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openfga-preshared-key
+  namespace: shop
+stringData:
+  key: e2e-preshared-key
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAServer
+metadata:
+  name: openfga
+  namespace: shop
+spec:
+  endpoint: http://openfga.openfga.svc.cluster.local:8080
+  auth:
+    presharedKey:
+      secretRef:
+        name: openfga-preshared-key
+        key: key
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAStore
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  serverRef:
+    name: openfga
+  name: shop
+  publishConnection:
+    configMap:
+      name: shop-fga
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAModel
+metadata:
+  name: shop-v1
+  namespace: shop
+spec:
+  storeRef:
+    name: shop
+  publishConnection:
+    configMap:
+      name: shop-fga-v1
+  dsl: |
+    model
+      schema 1.1
+
+    type user
+
+    type group
+      relations
+        define member: [user]
+
+    type api
+      relations
+        define admin: [user, group#member]
+        define validator: [user, group#member] or admin
+        define viewer: [user, user:*] or validator
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGATupleSet
+metadata:
+  name: shop-admins
+  namespace: shop
+spec:
+  modelRef:
+    name: shop-v1
+  tuples:
+  - user: user:alice@example.com
+    relation: admin
+    object: api:shop
+  - user: user:bob@example.com
+    relation: admin
+    object: api:shop

@@ -1,0 +1,73 @@
+# CUJ 5: a preview environment, removed by deleting its namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: preview-42
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openfga-preshared-key
+  namespace: preview-42
+stringData:
+  key: e2e-preshared-key
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAServer
+metadata:
+  name: openfga
+  namespace: preview-42
+spec:
+  endpoint: http://openfga.openfga.svc.cluster.local:8080
+  auth:
+    presharedKey:
+      secretRef:
+        name: openfga-preshared-key
+        key: key
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAStore
+metadata:
+  name: preview
+  namespace: preview-42
+spec:
+  serverRef:
+    name: openfga
+  name: preview-42
+  publishConnection:
+    configMap:
+      name: preview-fga
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAModel
+metadata:
+  name: preview-v1
+  namespace: preview-42
+spec:
+  storeRef:
+    name: preview
+  publishConnection:
+    configMap:
+      name: preview-fga-v1
+  dsl: |
+    model
+      schema 1.1
+
+    type user
+
+    type api
+      relations
+        define admin: [user]
+---
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGATupleSet
+metadata:
+  name: preview-admins
+  namespace: preview-42
+spec:
+  modelRef:
+    name: preview-v1
+  tuples:
+  - user: user:carol@example.com
+    relation: admin
+    object: api:preview

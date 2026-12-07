@@ -1,0 +1,50 @@
+# Tenant roles. They aggregate into the built-in admin, edit and view
+# ClusterRoles, so a namespace admin or editor can manage the four kinds in
+# the namespaces where they are bound. They cover the main resources only:
+# status is written by the operator alone.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: openfga-edit
+  labels:
+    app.kubernetes.io/name: fga-topology-operator
+    app.kubernetes.io/managed-by: kustomize
+    rbac.authorization.k8s.io/aggregate-to-edit: "true"
+rules:
+- apiGroups:
+  - openfga.kraftr.io
+  resources:
+  - fgaservers
+  - fgastores
+  - fgamodels
+  - fgatuplesets
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+  - deletecollection
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: openfga-view
+  labels:
+    app.kubernetes.io/name: fga-topology-operator
+    app.kubernetes.io/managed-by: kustomize
+    rbac.authorization.k8s.io/aggregate-to-view: "true"
+rules:
+- apiGroups:
+  - openfga.kraftr.io
+  resources:
+  - fgaservers
+  - fgastores
+  - fgamodels
+  - fgatuplesets
+  verbs:
+  - get
+  - list
+  - watch

@@ -1,0 +1,20 @@
+# An OpenFGA server reached with a preshared key. The Secret is in the same
+# namespace as the FGAServer; create it first, for example:
+#   kubectl -n shop create secret generic openfga-preshared-key --from-literal=key=<key>
+apiVersion: openfga.kraftr.io/v1alpha1
+kind: FGAServer
+metadata:
+  labels:
+    app.kubernetes.io/name: fga-topology-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: openfga
+spec:
+  # URL used by the operator.
+  endpoint: http://openfga.openfga.svc.cluster.local:8080
+  # URL published to consumers as FGA_API_URL (defaults to endpoint).
+  # clientEndpoint: http://openfga.openfga.svc.cluster.local:8080
+  auth:
+    presharedKey:
+      secretRef:
+        name: openfga-preshared-key
+        key: key

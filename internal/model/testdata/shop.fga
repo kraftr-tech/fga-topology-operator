@@ -1,0 +1,14 @@
+model
+  schema 1.1
+
+type user
+
+type group
+  relations
+    define member: [user]
+
+type api
+  relations
+    define admin: [user, group#member]
+    define validator: [user, group#member] or admin
+    define viewer: [user, user:*] or validator
