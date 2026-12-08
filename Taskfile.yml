@@ -144,6 +144,9 @@ tasks:
       # A non-default spelling of the manifests path stops the plugin from
       # running `make build-installer` itself (this project has no Makefile).
       - kubebuilder edit --plugins=helm/v2-alpha --manifests ./dist/install.yaml
+      # The plugin also scaffolds a Makefile-based workflow; test.yml already
+      # lints the chart and test-e2e.yml installs it on kind.
+      - rm -f .github/workflows/test-chart.yml
 
   helm-lint:
     desc: Lint the Helm chart.
